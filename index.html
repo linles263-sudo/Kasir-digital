@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WARKOP-SINGO KASIR</title>
+<style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:sans-serif}
+    body{background:#0f172a;color:#e2e8f0;padding:10px}
+   .container{max-width:500px;margin:auto}
+    h1{text-align:center;color:#22d3ee;margin:10px 0;font-size:1.5rem}
+   .card{background:#1e293b;padding:15px;border-radius:12px;margin-bottom:15px;border:1px solid #334155}
+    input,select,button{width:100%;padding:10px;margin:5px 0;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#e2e8f0}
+    button{background:#0891b2;font-weight:bold;cursor:pointer}
+    button.danger{background:#dc2626}
+    button.success{background:#16a34a}
+    table{width:100%;border-collapse:collapse;margin-top:10px;font-size:0.9rem}
+    th,td{padding:8px;border-bottom:1px solid #334155;text-align:left}
+   .lunas{color:#4ade80;font-weight:bold}
+   .belum{color:#f87171;font-weight:bold}
+   .tabs{display:flex;gap:5px;margin-bottom:10px}
+   .tabs button{flex:1;background:#334155}
+   .tabs button.active{background:#0891b2}
+   .hidden{display:none}
+   .expired{position:fixed;inset:0;background:rgba(0,0,0,0.95);display:flex;align-items:center;justify-content:center;z-index:999}
+   .expired-box{background:#1e293b;padding:30px;border-radius:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="container">
+    <h1>☕ WARKOP-SINGO KASIR</h1>
+    <div id="infoLisensi" class="card"></div>
+
+    <div class="tabs">
+        <button onclick="showTab('kasir')" id="tab-kasir" class="active">Kasir</button>
+        <button onclick="showTab('menu')" id="tab-menu">Menu</button>
+        <button onclick="showTab('laporan')" id="tab-laporan">Laporan</button>
+    </div>
+
+    <!-- TAB KASIR -->
+    <div id="kasir" class="card">
+        <h3>Transaksi Baru</h3>
+        <select id="pilihMenu"></select>
+        <input type="number" id="qty" placeholder="Jumlah" value="1" min="1">
+        <select id="metodeBayar">
+            <option value="CASH">CASH</option>
+            <option value="QRIS">QRIS</option>
+        </select>
+        <select id="statusBayar">
+            <option value="LUNAS">LUNAS</option>
+            <option value="BELUM LUNAS">BELUM LUNAS - NGEBON</option>
+        </select>
+        <input type="text" id="namaPelanggan" placeholder="Nama Pelanggan / Meja">
+        <button onclick="tambahTransaksi()">+ Tambah Transaksi</button>
+
+        <h3 style="margin-top:15px">Daftar Transaksi Hari Ini</h3>
+        <table id="tabelTransaksi">
+            <thead><tr><th>Menu</th><th>Total</th><th>Status</th><th>Aksi</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <!-- TAB MENU -->
+    <div id="menu" class="card hidden">
+        <h3>Daftar Menu Warkop</h3>
+        <input type="text" id="namaMenuBaru" placeholder="Nama Menu. Ex: Kopi Hitam">
+        <input type="number" id="hargaMenuBaru" placeholder="Harga. Ex: 3000">
+        <button onclick="tambahMenu()">+ Tambah Menu</button>
+        <table id="tabelMenu">
+            <thead><tr><th>Menu</th><th>Harga</th><th>Hapus</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <!-- TAB LAPORAN -->
+    <div id="laporan" class="card hidden">
+        <h3>Laporan Penjualan Hari Ini</h3>
+        <div id="ringkasanLaporan"></div>
+        <button onclick="resetHariIni()" class="danger">Reset Data Hari Ini</button>
+    </div>
+</div>
+
+<!-- LAYAR EXPIRED -->
+<div id="expiredScreen" class="expired hidden">
+    <div class="expired-box">
+        <h2>⚠️ LISENSI HABIS</h2>
+        <p style="margin:15px 0">Hubungi Mas Linles buat perpanjang</p>
+        <p>WA: 08xxx</p>
+    </div>
+</div>
+
+<script>
+// === SISTEM LISENSI PROF ===
+// Ganti tanggal expired di sini. Format: YYYY-MM-DD
+const TANGGAL_EXPIRED = "2026-12-31";
+const NAMA_WARKOP = "Warkop Bu Sri Gampengrejo";
+
+function cekLisensi(){
+    const hariIni = new Date().toISOString().split('T')[0];
+    document.getElementById('infoLisensi').innerHTML = `
+        <b>Warkop:</b> ${NAMA_WARKOP}<br>
+        <b>Lisensi Aktif Sampai:</b> ${TANGGAL_EXPIRED}
+    `;
+    if(hariIni > TANGGAL_EXPIRED){
+        document.getElementById('expiredScreen').classList.remove('hidden');
+    }
+}
+
+// === DATABASE LOCALSTORAGE ===
+let DB = {
+    menu: JSON.parse(localStorage.getItem('ws_menu')) || [
+        {id:1, nama:"Kopi Hitam", harga:3000},
+        {id:2, nama:"Es Teh", harga:3000},
+        {id:3, nama:"Indomie Goreng", harga:7000}
+    ],
+    transaksi: JSON.parse(localStorage.getItem('ws_transaksi')) || []
+};
+
+function saveDB(){
+    localStorage.setItem('ws_menu', JSON.stringify(DB.menu));
+    localStorage.setItem('ws_transaksi', JSON.stringify(DB.transaksi));
+}
+
+// === FUNGSI MENU ===
+function renderMenu(){
+    const tbody = document.querySelector('#tabelMenu tbody');
+    const select = document.getElementById('pilihMenu');
+    tbody.innerHTML = '';
+    select.innerHTML = '';
+    DB.menu.forEach(m => {
+        tbody.innerHTML += `<tr>
+            <td>${m.nama}</td>
+            <td>Rp${m.harga.toLocaleString()}</td>
+            <td><button class="danger" onclick="hapusMenu(${m.id})">Hapus</button></td>
+        </tr>`;
+        select.innerHTML += `<option value="${m.id}">${m.nama} - Rp${m.harga.toLocaleString()}</option>`;
+    });
+}
+
+function tambahMenu(){
+    const nama = document.getElementById('namaMenuBaru').value;
+    const harga = parseInt(document.getElementById('hargaMenuBaru').value);
+    if(!nama ||!harga) return alert('Isi nama dan harga!');
+    DB.menu.push({id:Date.now(), nama, harga});
+    saveDB(); renderMenu();
+    document.getElementById('namaMenuBaru').value = '';
+    document.getElementById('hargaMenuBaru').value = '';
+}
+
+function hapusMenu(id){
+    DB.menu = DB.menu.filter(m => m.id!== id);
+    saveDB(); renderMenu();
+}
+
+// === FUNGSI KASIR ===
+function tambahTransaksi(){
+    const menuId = parseInt(document.getElementById('pilihMenu').value);
+    const qty = parseInt(document.getElementById('qty').value);
+    const metode = document.getElementById('metodeBayar').value;
+    const status = document.getElementById('statusBayar').value;
+    const pelanggan = document.getElementById('namaPelanggan').value || 'Umum';
+
+    const menu = DB.menu.find(m => m.id === menuId);
+    const total = menu.harga * qty;
+
+    DB.transaksi.push({
+        id: Date.now(),
+        tanggal: new Date().toISOString().split('T')[0],
+        menu: menu.nama,
+        qty, total, metode, status, pelanggan
+    });
+    saveDB(); renderTransaksi(); renderLaporan();
+    document.getElementById('qty').value = 1;
+    document.getElementById('namaPelanggan').value = '';
+}
+
+function renderTransaksi(){
+    const hariIni = new Date().toISOString().split('T')[0];
+    const tbody = document.querySelector('#tabelTransaksi tbody');
+    tbody.innerHTML = '';
+    DB.transaksi.filter(t => t.tanggal === hariIni).forEach(t => {
+        tbody.innerHTML += `<tr>
+            <td>${t.menu} x${t.qty}<br><small>${t.pelanggan}</small></td>
+            <td>Rp${t.total.toLocaleString()}<br><small>${t.metode}</small></td>
+            <td class="${t.status === 'LUNAS'? 'lunas' : 'belum'}">${t.status}</td>
+            <td>${t.status === 'BELUM LUNAS'? `<button class="success" onclick="tandaiLunas(${t.id})">Lunas</button>` : '✓'}</td>
+        </tr>`;
+    });
+}
+
+function tandaiLunas(id){
+    const trx = DB.transaksi.find(t => t.id === id);
+    trx.status = 'LUNAS';
+    saveDB(); renderTransaksi(); renderLaporan();
+}
+
+// === LAPORAN ===
+function renderLaporan(){
+    const hariIni = new Date().toISOString().split('T')[0];
+    const trxHariIni = DB.transaksi.filter(t => t.tanggal === hariIni);
+    const totalOmset = trxHariIni.reduce((a,b) => a + b.total, 0);
+    const totalLunas = trxHariIni.filter(t => t.status === 'LUNAS').reduce((a,b) => a + b.total, 0);
+    const totalBon = totalOmset - totalLunas;
+
+    document.getElementById('ringkasanLaporan').innerHTML = `
+        <p><b>Total Transaksi:</b> ${trxHariIni.length}</p>
+        <p><b>Total Omset:</b> Rp${totalOmset.toLocaleString()}</p>
+        <p class="lunas"><b>Sudah Lunas:</b> Rp${totalLunas.toLocaleString()}</p>
+        <p class="belum"><b>Belum Lunas/Bon:</b> Rp${totalBon.toLocaleString()}</p>
+    `;
+}
+
+function resetHariIni(){
+    if(!confirm('Yakin hapus semua transaksi hari ini?')) return;
+    const hariIni = new Date().toISOString().split('T')[0];
+    DB.transaksi = DB.transaksi.filter(t => t.tanggal!== hariIni);
+    saveDB(); renderTransaksi(); renderLaporan();
+}
+
+// === TAB ===
+function showTab(tab){
+    document.querySelectorAll('.card').forEach(c => c.classList.add('hidden'));
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+    document.getElementById(tab).classList.remove('hidden');
+    document.getElementById('tab-'+tab).classList.add('active');
+    if(tab === 'laporan') renderLaporan();
+}
+
+// INIT
+cekLisensi();
+renderMenu();
+renderTransaksi();
+renderLaporan();
+</script>
+</body>
+  </html>
